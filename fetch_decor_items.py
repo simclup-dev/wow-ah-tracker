@@ -1,10 +1,13 @@
+from pathlib import Path
+
+BASE_DIR = Path(__file__).resolve().parent
 import requests
 import json
 import os
 import time
 from dotenv import load_dotenv
 
-load_dotenv('/mnt/f/stacks/wow-ah-tracker/.env')
+load_dotenv(BASE_DIR / '.env')
 
 CLIENT_ID = os.getenv('BNET_CLIENT_ID')
 CLIENT_SECRET = os.getenv('BNET_CLIENT_SECRET')
@@ -300,7 +303,7 @@ def main():
         if (i + 1) % 100 == 0:
             token = get_token()
 
-    with open('/mnt/f/stacks/wow-ah-tracker/decor_items.json', 'w', encoding='utf-8') as f:
+    with open(BASE_DIR / 'decor_items.json', 'w', encoding='utf-8') as f:
         json.dump(results, f, indent=2, ensure_ascii=False)
 
     print(f"\n✅ Збережено {len(results)} предметів у decor_items.json")

@@ -1,3 +1,6 @@
+from pathlib import Path
+
+BASE_DIR = Path(__file__).resolve().parent
 import os
 import json
 import sqlite3
@@ -5,16 +8,28 @@ import requests
 from datetime import datetime, timezone
 from dotenv import load_dotenv
 
-load_dotenv('/mnt/f/stacks/wow-ah-tracker/.env')
+import alert_policy
+
+load_dotenv(BASE_DIR / '.env')
 
 BOT_TOKEN = os.getenv('TELEGRAM_BOT_TOKEN')
 CHAT_ID = os.getenv('TELEGRAM_CHAT_ID')
-DB_PATH = '/mnt/f/stacks/wow-ah-tracker/ah_data.db'
-STATE_PATH = '/mnt/f/stacks/wow-ah-tracker/notifier_state.json'
+DB_PATH = BASE_DIR / 'ah_data.db'
+STATE_PATH = BASE_DIR / 'notifier_state.json'
 
 
-def send_telegram(text):
+def send_telegram(text, channel='infra'):
+    """Остання застава перед мережею: політика каналів і нічна тиша.
+
+    Гейт стоїть і тут, і на вході кожного скрипта. Тут — щоб нове місце
+    відправки не протекло повз політику; там — щоб нічний виклик не витратив
+    подію (перехід), яку ніхто не побачить.
+    """
     if not BOT_TOKEN or not CHAT_ID:
+        return
+    reason = alert_policy.blocked(channel)
+    if reason:
+        print(f'Не надіслано ({channel}): {reason}')
         return
     try:
         requests.post(
@@ -40,7 +55,19 @@ def save_state(state):
         json.dump(state, f, indent=2)
 
 
-def get_passing_count(conn, realm_id, min_prices, item_ids, timestamp):
+def get_passing_count(conn, realm_id, min_prices, item_ids, timestamp=None):
+    """Останній зріз реалму.
+
+    До Етапу 2a timestamp був спільним для всього циклу, тож його передавали
+    ззовні. Тепер це час ПОДІЇ і в кожного реалму він свій — беремо максимум
+    по самому реалму. Передати timestamp явно все ще можна (тести).
+    """
+    if timestamp is None:
+        timestamp = conn.execute(
+            'SELECT MAX(timestamp) FROM prices WHERE realm_id=?', (realm_id,)
+        ).fetchone()[0]
+        if timestamp is None:
+            return 0
     rows = conn.execute(
         'SELECT item_id, min_price FROM prices WHERE realm_id=? AND timestamp=?',
         (realm_id, timestamp)
@@ -55,7 +82,14 @@ def get_passing_count(conn, realm_id, min_prices, item_ids, timestamp):
     return passing
 
 
-def check_and_notify(min_prices, item_ids, threshold, current_timestamp):
+def check_and_notify(min_prices_by_region, item_ids, threshold, current_timestamp=None):
+    """`min_prices_by_region` = {'eu': {...}, 'us': {...}}.
+
+    Собівартість реагентів EU і US відрізняється в рази (hide 07.08 ЄС ~3600з
+    проти US ~2300з), тому поріг passing для реалму мусить брати ціни ЙОГО
+    регіону — спільний `min_prices` на всі реалми давав фальшивий поріг для
+    одного з двох регіонів завжди.
+    """
     conn = sqlite3.connect(DB_PATH)
     realms = conn.execute('SELECT id, name, region FROM realms').fetchall()
 
@@ -66,6 +100,7 @@ def check_and_notify(min_prices, item_ids, threshold, current_timestamp):
     alerts = []
 
     for realm_id, realm_name, region in realms:
+        min_prices = min_prices_by_region.get(region, {})
         current = get_passing_count(conn, realm_id, min_prices, item_ids, current_timestamp)
         if current == 0:
             continue  # реалм без даних — пропускаємо

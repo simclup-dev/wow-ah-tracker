@@ -1,9 +1,12 @@
+from pathlib import Path
+
+BASE_DIR = Path(__file__).resolve().parent
 import requests
 import json
 import os
 from dotenv import load_dotenv
 
-load_dotenv('/mnt/f/stacks/wow-ah-tracker/.env')
+load_dotenv(BASE_DIR / '.env')
 
 CLIENT_ID = os.getenv('BNET_CLIENT_ID')
 CLIENT_SECRET = os.getenv('BNET_CLIENT_SECRET')
@@ -44,6 +47,11 @@ ITEMS = [
     "Sun-Blessed Blacksmith's Toolbox",
     "Sun-Blessed Leatherworker's Toolset",
     "Sun-Blessed Needle Set",
+    # Додано 2026-08-06: останні два предмети, які раніше не крафтились.
+    # Обидва ilvl 106, як і решта ядра. Увага: у грі існує ще
+    # "Turbo-Junker's Multitool v9" (id 259183, ilvl 132) — це ІНШИЙ предмет.
+    "Turbo-Junker's Multitool",
+    "Runed Brilliant Silver Rod",
 ]
 
 def get_token():
@@ -119,7 +127,7 @@ for name in ITEMS:
         })
 
 # Зберігаємо
-with open('/mnt/f/stacks/wow-ah-tracker/items.json', 'w') as f:
+with open(BASE_DIR / 'items.json', 'w') as f:
     json.dump(results, f, indent=2, ensure_ascii=False)
 
 print(f"\n✅ Збережено в items.json")

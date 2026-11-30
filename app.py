@@ -1,3 +1,6 @@
+from pathlib import Path
+
+BASE_DIR = Path(__file__).resolve().parent
 from flask import Flask, jsonify, request, send_from_directory
 from flask_cors import CORS
 import sqlite3, json, os, math
@@ -8,14 +11,14 @@ CORS(app)
 
 import re
 
-DB_PATH = '/mnt/f/stacks/wow-ah-tracker/ah_data.db'
-ITEMS_PATH = '/mnt/f/stacks/wow-ah-tracker/items.json'
-RECIPES_PATH = '/mnt/f/stacks/wow-ah-tracker/recipes.json'
-SETTINGS_PATH = '/mnt/f/stacks/wow-ah-tracker/settings.json'
-DECOR_ITEMS_PATH = '/mnt/f/stacks/wow-ah-tracker/decor_items.json'
-DECOR_RECIPES_PATH = '/mnt/f/stacks/wow-ah-tracker/decor_recipes.json'
-DECOR_REAGENTS_PATH = '/mnt/f/stacks/wow-ah-tracker/decor_reagents.json'
-TOOLS_REAGENTS_PATH = '/mnt/f/stacks/wow-ah-tracker/tools_reagents.json'
+DB_PATH = BASE_DIR / 'ah_data.db'
+ITEMS_PATH = BASE_DIR / 'items.json'
+RECIPES_PATH = BASE_DIR / 'recipes.json'
+SETTINGS_PATH = BASE_DIR / 'settings.json'
+DECOR_ITEMS_PATH = BASE_DIR / 'decor_items.json'
+DECOR_RECIPES_PATH = BASE_DIR / 'decor_recipes.json'
+DECOR_REAGENTS_PATH = BASE_DIR / 'decor_reagents.json'
+TOOLS_REAGENTS_PATH = BASE_DIR / 'tools_reagents.json'
 
 LUMBER_WORDS = re.compile(r'\b(lumber|log|logs|plank|planks|timber|vellum)\b', re.IGNORECASE)
 
@@ -32,38 +35,7 @@ def load_json(path, default=None):
 def save_json(path, data):
     with open(path, 'w') as f: json.dump(data, f, indent=2, ensure_ascii=False)
 
-ITEM_QUANTITY = {238017:2, 238016:2, 238018:2, 244708:2, 244714:2, 245776:2}
-
-def calc_min_prices(recipes, profit_margin=1000):
-    r = recipes.get('reagents', {})
-    prices = {}
-    for item in recipes.get('items', []):
-        try:
-            cost = eval(item['formula'], {"__builtins__": {}}, {
-                'hide': r.get('hide',{}).get('rank2',0),
-                'fin': r.get('fin',{}).get('rank2',0),
-                'claw': r.get('claw',{}).get('rank2',0),
-                'alloy': r.get('alloy',{}).get('rank2',0),
-                'gemdust': r.get('gemdust',{}).get('rank2',0),
-                'gemdust_r1': r.get('gemdust',{}).get('rank1',0),
-                'lens': r.get('lens',{}).get('rank2',0),
-                'lens_r1': r.get('lens',{}).get('rank1',0),
-                'crystal': r.get('crystal',{}).get('rank2',0),
-                'lotus': r.get('lotus',{}).get('rank2',0),
-                'azeroot': r.get('azeroot',{}).get('rank2',0),
-                'mun_ink': r.get('mun_ink',{}).get('rank2',0),
-                'sie_ink': r.get('sie_ink',{}).get('rank2',0),
-                'leather': r.get('leather',{}).get('rank2',0),
-                'scale': r.get('scale',{}).get('rank2',0),
-                'arc_bolt': r.get('arc_bolt',{}).get('rank2',0),
-                'arc_bolt_r1': r.get('arc_bolt',{}).get('rank1',0),
-                'sun_bolt': r.get('sun_bolt',{}).get('rank2',0),
-                'sun_bolt_r1': r.get('sun_bolt',{}).get('rank1',0),
-                'flora': r.get('flora',{}).get('rank2',0),
-            })
-            prices[item['id']] = {'cost': round(cost), 'min_price': round(cost) + profit_margin}
-        except: prices[item['id']] = {'cost': 0, 'min_price': profit_margin}
-    return prices
+from pricing import ITEM_QUANTITY, calc_min_prices
 
 @app.route('/')
 def index(): return send_from_directory('static', 'index.html')
@@ -78,7 +50,7 @@ def get_realms():
     items_data = load_json(ITEMS_PATH, [])
     settings = load_json(SETTINGS_PATH, {'hidden_realms': []})
     profit_margin = settings.get('profit_margin', 1000)
-    min_prices = calc_min_prices(recipes, profit_margin)
+    min_prices = calc_min_prices(recipes, profit_margin, region=region)
     item_ids = [i['id'] for i in items_data if i['id']]
     hidden = settings.get('hidden_realms', [])
     conn = get_db()
@@ -110,8 +82,10 @@ def get_realm_detail(realm_id):
     items_data = load_json(ITEMS_PATH, [])
     settings = load_json(SETTINGS_PATH, {})
     profit_margin = settings.get('profit_margin', 1000)
-    min_prices = calc_min_prices(recipes, profit_margin)
     conn = get_db()
+    realm_region_row = conn.execute('SELECT region FROM realms WHERE id=?', (realm_id,)).fetchone()
+    realm_region = realm_region_row['region'] if realm_region_row else None
+    min_prices = calc_min_prices(recipes, profit_margin, region=realm_region)
     latest_ts = conn.execute('SELECT MAX(timestamp) FROM prices WHERE realm_id=?', (realm_id,)).fetchone()[0]
     price_map = {}
     if latest_ts:
@@ -134,6 +108,15 @@ def get_realm_detail(realm_id):
 def recipes():
     if request.method == 'POST':
         save_json(RECIPES_PATH, request.json)
+        # Етап 3: правка собівартості одразу лишає датований слід. Без цього
+        # майбутній розрахунок прибутку застосує сьогоднішні ціни до старих
+        # продажів — рівно та помилка, через яку історія до 06.08 втрачена.
+        try:
+            import cost_basis
+            cost_basis.init_cost_tables()
+            cost_basis.snapshot_if_changed('ui', recipes=request.json)
+        except Exception as exc:
+            print(f'cost snapshot failed: {exc}')
         return jsonify({'ok': True})
     return jsonify(load_json(RECIPES_PATH))
 
@@ -184,6 +167,9 @@ def get_min_prices():
                 rank = tr['rank']
                 commodity_price = commodity.get(tr['id'], 0)
                 manual_price = manual.get(key, {}).get(rank, 0)
+                # {"eu": N, "us": N} — своя ціна за регіон (див. pricing._reagent_price).
+                if isinstance(manual_price, dict):
+                    manual_price = manual_price.get(region, 0) or 0
                 # Використовуємо commodity якщо вона значима (>=10g) І не менше 50% від manual
                 # (захист від занижених цін типу azeroot 38g vs manual 250g)
                 if manual_price > 0 and commodity_price < manual_price * 0.5:
@@ -200,9 +186,9 @@ def get_min_prices():
                 if key not in r:
                     r[key] = ranks
             regional_recipes = {**recipes, 'reagents': r}
-            min_prices = calc_min_prices(regional_recipes, profit_margin)
+            min_prices = calc_min_prices(regional_recipes, profit_margin, region=region)
         else:
-            min_prices = calc_min_prices(recipes, profit_margin)
+            min_prices = calc_min_prices(recipes, profit_margin, region=region)
     else:
         min_prices = calc_min_prices(recipes, profit_margin)
 

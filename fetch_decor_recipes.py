@@ -1,10 +1,13 @@
+from pathlib import Path
+
+BASE_DIR = Path(__file__).resolve().parent
 import requests
 import json
 import os
 import time
 from dotenv import load_dotenv
 
-load_dotenv('/mnt/f/stacks/wow-ah-tracker/.env')
+load_dotenv(BASE_DIR / '.env')
 
 CLIENT_ID = os.getenv('BNET_CLIENT_ID')
 CLIENT_SECRET = os.getenv('BNET_CLIENT_SECRET')
@@ -18,9 +21,9 @@ EXPANSION_KEYWORDS = [
     'northrend', 'dragon isles', 'classic',
 ]
 
-DECOR_ITEMS_PATH = '/mnt/f/stacks/wow-ah-tracker/decor_items.json'
-DECOR_RECIPES_PATH = '/mnt/f/stacks/wow-ah-tracker/decor_recipes.json'
-DECOR_REAGENTS_PATH = '/mnt/f/stacks/wow-ah-tracker/decor_reagents.json'
+DECOR_ITEMS_PATH = BASE_DIR / 'decor_items.json'
+DECOR_RECIPES_PATH = BASE_DIR / 'decor_recipes.json'
+DECOR_REAGENTS_PATH = BASE_DIR / 'decor_reagents.json'
 
 
 def get_token():

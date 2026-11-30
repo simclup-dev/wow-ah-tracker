@@ -1,0 +1,25 @@
+{
+  "_note": "Політика сповіщень. Рішення власника 2026-09-04: писати з 09:00 до 01:00 Київ; сповіщення про реалми (сервери) вимкнути — не використовуються. 2026-10-24: ринкові сповіщення (ціни/нагоди, глибина, докрафт) вимкнено — власник зайнятий іншим проєктом; збір і аналітика тривають, збої інфраструктури лишаються. Вікно тиші задане в bot_schedule.py (QUIET_START/QUIET_END), тут лише хто йому підкоряється.",
+  "channels": {
+    "procurement": {
+      "enabled": false,
+      "quiet_hours": true
+    },
+    "restock": {
+      "enabled": false,
+      "quiet_hours": true
+    },
+    "realm_passing": {
+      "enabled": false,
+      "quiet_hours": true
+    },
+    "craft": {
+      "enabled": false,
+      "quiet_hours": true
+    },
+    "infra": {
+      "enabled": true,
+      "quiet_hours": false
+    }
+  }
+}

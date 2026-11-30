@@ -2,18 +2,21 @@
 Збирає item ID і іконки для всіх tools reagents.
 Також оновлює recipes.json для Elegant Artisan's items (нові Midnight рецепти).
 """
+from pathlib import Path
+
+BASE_DIR = Path(__file__).resolve().parent
 import requests
 import json
 import os
 import time
 from dotenv import load_dotenv
 
-load_dotenv('/mnt/f/stacks/wow-ah-tracker/.env')
+load_dotenv(BASE_DIR / '.env')
 CLIENT_ID = os.getenv('BNET_CLIENT_ID')
 CLIENT_SECRET = os.getenv('BNET_CLIENT_SECRET')
 
-RECIPES_PATH = '/mnt/f/stacks/wow-ah-tracker/recipes.json'
-TOOLS_REAGENTS_PATH = '/mnt/f/stacks/wow-ah-tracker/tools_reagents.json'
+RECIPES_PATH = BASE_DIR / 'recipes.json'
+TOOLS_REAGENTS_PATH = BASE_DIR / 'tools_reagents.json'
 
 # Повний mapping: key в recipes.json → {rank1_id, rank2_id, name}
 TOOLS_REAGENT_MAP = {
@@ -28,13 +31,13 @@ TOOLS_REAGENT_MAP = {
     'sie_ink': {'rank1': 245805, 'rank2': 245806, 'name': 'Sienna Ink'},
     'azeroot': {'rank1': 236774, 'rank2': 236775, 'name': 'Azeroot'},
     'lotus':   {'rank1': None,   'rank2': 236780, 'name': 'Nocturnal Lotus'},
-    # LW hunter items (leather*100 + scale*100)
-    'leather': {'rank1': None,   'rank2': 251665, 'name': 'Silverleaf Thread'},
-    'scale':   {'rank1': None,   'rank2': 236949, 'name': 'Mote of Light'},
+    # LW hunter items (leather*100 + scale*100): Void-Tempered Leather/Scales Q2 (було Silverleaf Thread / Mote of Light — не ті, 27.10)
+    'leather': {'rank1': None,   'rank2': 238512, 'name': 'Void-Tempered Leather'},
+    'scale':   {'rank1': None,   'rank2': 238514, 'name': 'Void-Tempered Scales'},
     # Tailoring - OLD Dragonflight bolts (formulas потребують оновлення)
     # Нові Midnight рецепти для Elegant Artisan's використовують Embroidery Floss + Motes
-    'arc_bolt':  {'rank1': None, 'rank2': None, 'name': 'Arcane Bolt (outdated)'},
-    'sun_bolt':  {'rank1': None, 'rank2': None, 'name': 'Sun Bolt (outdated)'},
+    'arc_bolt':  {'rank1': 239198, 'rank2': 239200, 'name': 'Arcanoweave Bolt'},
+    'sun_bolt':  {'rank1': 239201, 'rank2': 239202, 'name': 'Sunfire Silk Bolt'},
     # flora - не використовується в жодній формулі
     'flora':   {'rank1': None,   'rank2': None, 'name': 'Flora (unused)'},
     # Нові Midnight tailoring реагенти

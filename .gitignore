@@ -3,3 +3,10 @@ __pycache__/
 *.log
 .env
 notifier_state.json
+*.db-shm
+*.db-wal
+.health_state.json
+.remote_backup_success.json
+bot_state.json
+cost_snapshots/
+*.lock
