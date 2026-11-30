@@ -8,24 +8,46 @@ Running unattended on a small ARM VPS since 5 June 2026.
 
 ## Measured, not estimated
 
-Figures below were read from the live database on 7 September 2026; the queries that
+Figures below were read from the live database on 30 November 2026; the queries that
 produced them are in [Verifying these numbers](#verifying-these-numbers).
 
 | | |
 |---|---|
-| Collection period | 2026-06-05 → 2026-09-07 (94 days, uninterrupted) |
-| Rows stored | **9,604,873** — 7,264,550 realm prices · 2,241,581 commodity depth · 98,742 commodity prices |
-| Database | 1.79 GB SQLite (WAL) |
+| Collection period | 2026-06-05 → 2026-11-30 (178 days) |
+| Rows stored | **~27.8 million** — 20.24M realm prices · 7.34M commodity depth · 0.23M commodity prices |
+| Database | 5.6 GB SQLite (WAL) |
 | Realms covered | 175 of 175 connected realms, both regions |
-| Items tracked | 211 realm items · 203 commodities · 28 with full order-book depth |
-| Collector runs | 1,773 — **1,761 ok, 2 degraded, 10 failed (99.3% clean)** |
-| Realm polls | 308,525, of which 21 failed (**0.007%**) |
+| Collector runs (run log since 2026-08-06) | 6,496 — **6,476 ok, 8 degraded, 12 failed (99.7% clean)**; an ok run on every one of the 117 days |
+| Realm polls | 1,134,700, of which 29 failed (**0.003%**) |
+
+Three months ago (7 September) the same table read 9.6M rows, 1.79 GB and 1,773 runs; the
+failure rate went down while the volume tripled.
 
 The failure numbers are the point of that table. A collector sweeping 175 realms twice an
-hour for three months will meet expired tokens, 5xx responses and unreachable realms; the
+hour for months will meet expired tokens, 5xx responses and unreachable realms; the
 design question is whether one bad realm aborts the sweep. It does not — a failed realm is
-recorded in `collector_runs.realms_failed` and the sweep continues, which is why 21
-failures across 308,525 polls cost no collection days.
+recorded in `collector_runs.realms_failed` and the sweep continues, which is why 29
+failures across 1.1M polls cost no collection days.
+
+## What changed since September
+
+- **One alert policy** (`alert_policy.py` + `alert_policy.json`). Before, every script called
+  Telegram directly, so the quiet-hours rule only covered the bot's reminders while price
+  alerts arrived at 3 a.m. Now every channel goes through one gate, and a muted alert is
+  dropped *before* alert state changes — otherwise a signal that fired at night would be
+  spent on a message nobody saw and would not fire again in the morning. Infrastructure
+  alerts (collector down, stale data) deliberately ignore quiet hours.
+- **Market alerts are switched off, collection is not.** Price/restock alerts were turned
+  off by choice in October; collection, analytics and infrastructure alerts keep running.
+  This is a policy flag, not deleted code.
+- **Health check** (`healthcheck.py`) now also verifies the off-host backup: archive
+  present, checksum valid, age under 72 h — a backup that silently stopped is an alert.
+- **Procurement logic** split into testable modules: `price_ladder.py` (order-book depth),
+  `cost_basis.py` (reagent cost from actual purchases, with snapshots), `availability.py`,
+  `procurement_alerts.py` (percentile p10 with 3% tolerance, not distance from the minimum),
+  `restock_alerts.py`.
+- **Tests:** nine self-checking scripts (`test_*.py`, `python test_x.py` → `OK` or a list of
+  failures), including negative tests that feed broken input on purpose.
 
 ## What it does
 
@@ -38,6 +60,7 @@ failures across 308,525 polls cost no collection days.
 - React dashboard with region tabs, sortable columns and expandable per-realm rows
 - Telegram alerts for procurement opportunities, ranked by percentile rather than by
   distance from the minimum — an outlier is not the same thing as an opportunity
+  (currently off by policy, see above)
 
 ## Schedule
 
@@ -88,14 +111,16 @@ lists live in `items.json` / `decor_items.json`; helper scripts (`fetch_items.py
 ## Verifying these numbers
 
 ```sql
--- rows and coverage
-SELECT COUNT(*) FROM prices;                      -- 7264550
+-- rows and coverage (max(rowid) is used on the 5.6 GB file: a full COUNT(*) is a long
+-- read on a database the collector writes to every 30 minutes; rows are never deleted)
+SELECT MAX(rowid) FROM prices;                    -- 20239483
 SELECT MIN(timestamp), MAX(timestamp),
        COUNT(DISTINCT realm_id), COUNT(DISTINCT item_id) FROM prices;
 
 -- reliability, straight from the run log
 SELECT status, COUNT(*) FROM collector_runs GROUP BY status;
 SELECT SUM(realms_failed), SUM(realms_polled) FROM collector_runs;
+SELECT COUNT(DISTINCT date(started_utc)) FROM collector_runs WHERE status = 'ok';
 ```
 
 ## Limits worth knowing
